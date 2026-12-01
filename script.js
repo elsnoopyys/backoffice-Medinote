@@ -1,5 +1,22 @@
+/* =====================================================================
+   MEDINOTE ADMIN – script.js   (CATATAN UNTUK PRESENTASI)
+   ---------------------------------------------------------------------
+   LEGENDA PENANDA:
+   [C] CREATE = tambah data   [R] READ = tampil/cari/filter
+   [U] UPDATE = ubah data     [D] DELETE = hapus data
+   ★ = bagian yang enak dijelaskan saat presentasi
+   ---------------------------------------------------------------------
+   PETA FILE:
+   1. UTIL    – fungsi bantu, ikon SVG, localStorage        (baris awal)
+   2. DATA    – data contoh (seed) pengguna, jadwal, riwayat
+   3. HALAMAN – Dashboard, Data Pengguna, Jadwal, Riwayat
+   4. ROUTER  – sidebar + topbar dibuat 1x untuk semua halaman (paling bawah)
+   CRUD LENGKAP ada di: Data Pengguna & Jadwal Minum Obat
+   ===================================================================== */
 /* ================= UTIL ================= */
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+/* ★ PENYIMPANAN: localStorage browser dipakai sebagai 'database' sederhana.
+   Data tetap ada walau halaman di-refresh. */
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const P={grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
 users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -31,6 +48,7 @@ const ini=n=>n.replace(/^(dr\.|Bpk\.|Ibu)\s*/i,'').split(' ').map(w=>w[0]).join(
 const hue=n=>[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%4;
 const av=(n,s=40)=>`<span class="av c${hue(n)}" style="width:${s}px;height:${s}px">${ini(n)}</span>`;
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2300)};
+/* ★ EKSPOR: tabel di layar diubah jadi file CSV lalu diunduh */
 const saveFile=(name,text,type='text/csv')=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type}));a.download=name;a.click()};
 const csvOf=t=>[...t.rows].map(r=>[...r.cells].map(c=>'"'+c.innerText.replace(/\s+/g,' ').trim().replace(/"/g,'""')+'"').join(',')).join('\n');
 const exportTable=name=>{const t=$('#view table');t?saveFile(name,csvOf(t)):toast('Tidak ada tabel');toast('Data diunduh: '+name)};
@@ -42,6 +60,7 @@ const kpR=(l,v,u,ico,tone,foot)=>`<div class="kp ${tone}"><div class="row" style
 const sel=(id,opts)=>`<select id="${id}">${opts.map(o=>Array.isArray(o)?`<option value="${o[0]}">${o[1]}</option>`:`<option>${o}</option>`).join('')}</select>`;
 
 /* ================= DATA ================= */
+/* ★ DATA AWAL (SEED): isi pertama saat localStorage masih kosong */
 const seedUsers=[
  {id:'MED-0921',n:'Budi Santoso',g:'L',u:54,em:'budi.santoso@email.com',wa:'+62 812-3456-7890',tgl:'14 Jan 2024',st:'Aktif',nik:'3271040101700921',dx:['Hipertensi Primer']},
  {id:'MED-1048',n:'Siti Rahmawati',g:'P',u:46,em:'siti.rahma@email.com',wa:'+62 813-7890-1234',tgl:'02 Feb 2024',st:'Aktif',nik:'3171045202781048',dx:['Diabetes Melitus Tipe 2']},
@@ -66,7 +85,9 @@ const riwayat=[
  {n:'Ratna Sari',id:'MED-0428',dx:'Hipertensi Grade II',obat:'Candesartan 8mg',ds:'1x Sehari (Pagi)',jd:'24 Okt, 08:00 WIB',log:'Terlewat >4 Jam',lg:'Alarm diabaikan',st:'Terlewat',cat:'Pasien tidak merespon alarm & telepon',a:'wali'}];
 const stPill=s=>s==='Sudah Diminum'?'<span class="pl dot">Sudah Diminum</span>':s==='Belum Diminum'?'<span class="pl dot" style="background:#dbeafe">Belum Diminum</span>':'<span class="pl dot r">Terlewat</span>';
 
-/* ================= HALAMAN: DASHBOARD ================= */
+/* ================= HALAMAN 1: DASHBOARD =================
+   ★ Hanya [R] READ: kartu ringkasan, grafik batang (ganti Harian/Mingguan/Bulanan),
+     donut kepatuhan, tabel aktivitas dengan filter status. */
 const dashRows=[
  ['Budi Santoso','USR-0921 • 54 Thn','Amlodipine 5mg','1x Sehari (Hipertensi)','sun','08:00 WIB (Pagi)','Sudah Diminum','Hari ini, 08:05 WIB',''],
  ['Siti Rahmawati','USR-1048 • 46 Thn','Metformin 500mg','2x Sehari (Diabetes Melitus)','sun','13:00 WIB (Siang)','Belum Diminum','Menunggu konfirmasi pasien','ingat'],
@@ -102,7 +123,8 @@ function iniDash(){
   $('#dst').onchange=rows;rows();
 }
 
-/* ================= HALAMAN: DATA PENGGUNA ================= */
+/* ================= HALAMAN 2: DATA PENGGUNA =================
+   ★ CRUD LENGKAP: [C] formulir kanan, [R] tabel kiri, [U] ikon pensil, [D] ikon sampah */
 pages.pengguna=()=>`
 ${hd('Klinik Sentral > <b>Manajemen Pasien</b>','Data Pengguna','Kelola akun pasien terdaftar, verifikasi identitas, dan status kepesertaan medis.',bt(ic('download',16)+' Ekspor Data','','id="bExp"')+bt(ic('userplus',16)+' + Tambah Pengguna Baru','p','id="bNew"'))}
 <section class="grid g4">
@@ -128,6 +150,7 @@ function iniPengguna(){
   const setForm=u=>{F('f_n').value=u?u.n:'';F('f_nik').value=u?u.nik:'';F('f_tgl').value=u?(u.lahir||''):'';F('f_g').value=u?u.g:'L';F('f_em').value=u?u.em:'';F('f_wa').value=u?u.wa:'';tags=u?[...u.dx]:[];edit=u?u.id:null;F('fBadge').textContent=u?'EDIT':'BARU';drawTags()};
   const demo=()=>{setForm(null);F('f_n').value='Rian Pratama';F('f_nik').value='3271041908920004';F('f_tgl').value='1992-08-19';F('f_em').value='rian.pratama@email.com';F('f_wa').value='+62 821-4567-8901';tags=['Hipertensi Primer','Diabetes Melitus Tipe 2'];drawTags()};
   const draw=()=>{
+    /* [R] READ ★ ambil dari array 'users' -> saring (cari/usia/status) -> urutkan -> tampilkan ke tabel */
     const q=F('fq').value.toLowerCase(),ka=F('fk').value,fs=F('fs').value,so=F('fo').value;
     let d=users.filter(x=>(x.n+x.nik+x.em+x.id).toLowerCase().includes(q)&&(!ka||(ka==='anak'?x.u<18:ka==='dewasa'?x.u>=18&&x.u<60:x.u>=60))&&(!fs||x.st===fs));
     if(so==='nama')d=[...d].sort((a,b)=>a.n.localeCompare(b.n));if(so==='usia')d=[...d].sort((a,b)=>b.u-a.u);
@@ -139,15 +162,21 @@ function iniPengguna(){
   };
   ['fq','fk','fs','fo'].forEach(i=>F(i).addEventListener('input',draw));F('fq').value=new URLSearchParams(location.search).get('q')||'';
   $('#ubody').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    /* [U] UPDATE langkah 1 ★ klik pensil -> data baris masuk ke formulir (badge jadi EDIT) */
     if(b.dataset.e){const u=users.find(x=>x.id===b.dataset.e);setForm(u);F('frm').scrollIntoView({behavior:'smooth',block:'center'})}
+    /* [D] DELETE ★ klik tempat sampah -> konfirmasi -> hapus dari array -> simpan -> gambar ulang */
     if(b.dataset.d&&confirm('Hapus pengguna ini?')){users=users.filter(x=>x.id!==b.dataset.d);save();draw();toast('Pengguna dihapus')}};
   F('ftags').onclick=e=>{if(e.target.dataset.x){tags.splice(+e.target.dataset.x,1);drawTags()}};
   F('f_dx').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(v){tags.push(v);e.target.value='';drawTags()}}};
-  F('frm').onsubmit=e=>{e.preventDefault();const nik=F('f_nik').value.trim();if(!/^\d{16}$/.test(nik))return toast('NIK harus 16 digit angka');
+  /* ★ SUBMIT FORMULIR: dipakai untuk [C] CREATE dan [U] UPDATE (dibedakan variabel 'edit') */
+  F('frm').onsubmit=e=>{e.preventDefault();/* VALIDASI: NIK wajib 16 digit angka */ const nik=F('f_nik').value.trim();if(!/^\d{16}$/.test(nik))return toast('NIK harus 16 digit angka');
     const b=new Date(F('f_tgl').value),now=new Date();let u=now.getFullYear()-b.getFullYear();if(now<new Date(now.getFullYear(),b.getMonth(),b.getDate()))u--;
     const data={n:F('f_n').value.trim(),nik,lahir:F('f_tgl').value,u:Math.max(0,u),g:F('f_g').value,em:F('f_em').value.trim(),wa:F('f_wa').value.trim(),dx:[...tags]};
+    /* [U] UPDATE langkah 2: timpa data lama dengan isi formulir */
     if(edit){Object.assign(users.find(x=>x.id===edit),data);toast('Data pengguna diperbarui')}
+    /* [C] CREATE: buat ID baru (MED-xxxx), tambah di urutan paling atas */
     else{const n=Math.max(...users.map(x=>+x.id.slice(4)))+1;users.unshift({id:'MED-'+String(n).padStart(4,'0'),tgl:todayStr(),st:'Aktif',...data});toast('Pengguna baru ditambahkan')}
+    /* ★ simpan ke localStorage, kosongkan form, tabel digambar ulang */
     save();setForm(null);draw()};
   $('#bBatal').onclick=()=>setForm(null);$('#bNew').onclick=()=>{setForm(null);F('f_n').focus();F('frm').scrollIntoView({behavior:'smooth',block:'center'})};
   $('#bExp').onclick=()=>exportTable('data-pengguna.csv');$('#bTinjau').onclick=()=>{F('fs').value='Perlu Verifikasi';draw()};
@@ -155,7 +184,8 @@ function iniPengguna(){
   demo();draw();
 }
 
-/* ================= HALAMAN: JADWAL MINUM OBAT ================= */
+/* ================= HALAMAN 3: JADWAL MINUM OBAT =================
+   ★ CRUD LENGKAP: [C] formulir bawah, [R] tabel/timeline, [U] edit/jeda/play, [D] hapus (status Ditunda) */
 const sess=[['Sesi Pagi','06:00 - 09:00 WIB','sun','1.420','36.8%','94.2%','68'],['Sesi Siang','12:00 - 14:00 WIB','sun','980','25.3%','89.6%','42'],['Sesi Sore','17:00 - 19:00 WIB','sun','640','16.5%','91.8%','31'],['Sesi Malam','20:00 - 22:00 WIB','moon','1.150','29.8%','95.1%','54']];
 pages.jadwal=()=>`
 ${hd(ic('calendar',14)+' Manajemen Regimen Terapi Pasien','Jadwal Minum Obat','Kelola resep aktif, pengaturan interval alarm minum obat, dan kepatuhan pengobatan pasien secara real-time.',bt(ic('calendar',16)+' Kalender Jadwal','','data-toast="Kalender jadwal dibuka"')+bt(ic('download',16)+' Ekspor Rekap','l','id="bExp"')+bt(ic('clock',16)+' + Tambah Jadwal Baru','p','id="bNew"'))}
@@ -179,6 +209,7 @@ function iniJadwal(){
     :`<button class="ic" data-a="hist" data-i="${j.id}">${ic('history',17)}</button><button class="ic" data-a="again" data-i="${j.id}">${ic('repeat',17)}</button>`;
   const stp=s=>`<span class="pl dot ${s==='Ditunda'?'m':''}" style="${s==='Selesai Siklus'?'background:#dbeafe':''}">${s}</span>`;
   const draw=()=>{
+    /* [R] READ ★ saring jadwal (cari/status/sesi) lalu tampil sebagai Tabel atau Timeline */
     const q=F('fq').value.toLowerCase(),s=F('fs').value,e=F('fe').value;
     const d=J.filter(j=>(j.n+j.obat+j.dosis).toLowerCase().includes(q)&&(!s||j.st===s)&&(!e||sesiOf(j.jam)===e));
     F('jTot').textContent='Total '+d.length+' Ditampilkan';F('jCount').textContent=(38644+J.length).toLocaleString('id-ID')+' Jadwal Aktif';
@@ -192,20 +223,27 @@ function iniJadwal(){
   ['fq','fs','fe'].forEach(i=>F(i).addEventListener('input',draw));
   $('#jview').onclick=e=>{if(e.target.tagName!=='BUTTON')return;$$('button',e.currentTarget).forEach(b=>b.classList.remove('on'));e.target.classList.add('on');view=e.target.textContent;draw()};
   F('jbody').onclick=e=>{const b=e.target.closest('button');if(!b)return;const j=J.find(x=>x.id==b.dataset.i);if(!j)return;
+    /* ★ satu 'switch' menangani semua tombol aksi di baris tabel */
     switch(b.dataset.a){case'eye':toast(`${j.n}: ${j.obat} ${j.dosis}, ${j.jam} WIB, ${j.frek}`);break;
+      /* [U] UPDATE langkah 1: muat jadwal ke formulir */
       case'edit':edit=j.id;F('f_p').value=j.uid;F('f_o').value=j.obat+' '+j.dosis.split(' (')[0];F('f_j1').value=j.jam;F('jTitle').textContent='Edit Jadwal Obat Pasien';F('bSave').innerHTML=ic('checkc',16)+' Perbarui Jadwal';F('frm').scrollIntoView({behavior:'smooth',block:'center'});break;
+      /* [U] UPDATE status: Aktif -> Ditunda -> Aktif */
       case'pause':j.st='Ditunda';toast('Jadwal ditunda');break;case'play':j.st='Aktif';toast('Jadwal diaktifkan kembali');break;
+      /* [D] DELETE (hanya baris berstatus Ditunda) */
       case'del':if(confirm('Hapus jadwal ini?')){J=J.filter(x=>x.id!==j.id);toast('Jadwal dihapus')}break;
       case'again':j.st='Aktif';toast('Siklus baru dimulai');break;case'hist':location.href='riwayat.html';return}
     save();draw()};
+  /* ★ SUBMIT FORMULIR JADWAL: [C] CREATE atau [U] UPDATE */
   F('frm').onsubmit=e=>{e.preventDefault();const u=users.find(x=>x.id===F('f_p').value)||users[0],txt=F('f_o').value.trim(),m=txt.match(/\d+\s?(mg|mcg|g|ml)/i);
     const data={uid:u.id,n:u.n,meta:`ID: ${u.id} • ${u.g==='L'?'Pria':'Wanita'}, ${u.u} th`,obat:m?txt.replace(m[0],'').trim():txt,bentuk:'Tablet Oral',dosis:(m?m[0].replace(/\s/,' '):'-')+' (1 Tablet)',jam:F('f_j1').value,frek:F('f_f').value.replace(/ \(Interval.*\)/,''),pet:F('f_k').value};
-    if(edit){Object.assign(J.find(x=>x.id===edit),data);toast('Jadwal diperbarui')}else{J.unshift({id:Date.now(),st:'Aktif',...data});toast('Jadwal disimpan & disinkronkan ke aplikasi pasien')}
+    /* [U] UPDATE langkah 2 */
+    if(edit){Object.assign(J.find(x=>x.id===edit),data);toast('Jadwal diperbarui')}/* [C] CREATE */else{J.unshift({id:Date.now(),st:'Aktif',...data});toast('Jadwal disimpan & disinkronkan ke aplikasi pasien')}
     save();reset();draw()};
   $('#bReset').onclick=reset;$('#bNew').onclick=()=>{reset();F('frm').scrollIntoView({behavior:'smooth',block:'center'})};$('#bExp').onclick=()=>exportTable('jadwal-minum-obat.csv');draw();
 }
 
-/* ================= HALAMAN: RIWAYAT KONSUMSI ================= */
+/* ================= HALAMAN 4: RIWAYAT KONSUMSI =================
+   ★ Hanya [R] READ: grafik area (SVG), filter, tabel log kepatuhan. */
 const chartSets={'Hari Ini':[[10,78,55,92,70],[2,12,26,12,5]],'7 Hari':[[20,70,60,85,75],[4,14,22,10,8]],'30 Hari':[[25,72,62,80,78],[5,10,18,9,7]]};
 pages.riwayat=()=>`
 ${hd('MediNote Portal > Monitoring Klinis > <b>Riwayat Konsumsi Obat</b>','Riwayat Konsumsi Obat','Log pemantauan kepatuhan minum obat harian pasien, verifikasi waktu minum, dan catatan keterlambatan di seluruh bangsal klinis dan rawat jalan.',`<div style="display:flex;flex-direction:column;gap:12px;align-items:flex-end">${bt(ic('download',16)+' Unduh Rekap Medis (PDF/Excel)','','id="bExp"')}${bt(ic('bell',16)+' Kirim Notifikasi Pengingat Massal','p','data-toast="Pengingat massal dikirim ke 2.840 pasien"')}</div>`)}
@@ -243,7 +281,9 @@ function iniRiwayat(){
 }
 
 /* ================= SHELL & ROUTER ================= */
+/* ★ ROUTER: sidebar & topbar dibuat sekali oleh JavaScript, jadi 4 file HTML cukup berisi kerangka kosong */
 const NAV=[['dash','Dashboard','grid','index.html'],['pengguna','Data Pengguna','users','pengguna.html'],['jadwal','Jadwal Minum Obat','calendar','jadwal.html'],['riwayat','Riwayat Konsumsi Obat','history','riwayat.html']];
+/* halaman ditentukan dari NAMA FILE (index.html -> dash, pengguna.html -> pengguna, dst.) */
 const key=(decodeURIComponent(location.pathname).split('/').pop()||'index.html').replace(/\.html?$/i,'').replace(/^index$/,'dash');
 const page=pages[key]?key:'dash';
 const urlOf=id=>(NAV.find(n=>n[0]===id)||NAV[0])[3];
