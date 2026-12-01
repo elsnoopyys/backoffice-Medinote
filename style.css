@@ -83,3 +83,8 @@ tr.bad td{background:#fff8f8}.mono{font-family:'JetBrains Mono',monospace;font-s
 .donut-wrap{text-align:center}
 .dlab{display:block;font-size:10px;letter-spacing:.06em;color:var(--mut);font-weight:600;margin-top:4px}
 .nm b,td b{white-space:nowrap}.nm>div{min-width:0}
+/* Logo sejajar dengan topbar */
+.side{padding-top:0}
+.side>a:first-child{height:72px;display:flex;align-items:center;margin:0 0 18px 4px}
+.side>a:first-child img{width:140px;display:block}
+.top{height:72px;box-sizing:border-box}
